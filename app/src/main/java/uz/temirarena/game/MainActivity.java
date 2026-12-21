@@ -3,6 +3,7 @@ package uz.temirarena.game;
 import android.app.Activity;
 import android.graphics.Color;
 import android.os.Bundle;
+import android.os.Vibrator;
 import android.view.InputDevice;
 import android.view.KeyEvent;
 import android.view.MotionEvent;
@@ -120,6 +121,16 @@ public class MainActivity extends Activity {
     }
 
     public class Bridge {
+        @JavascriptInterface
+        public void vibrate(int deviceId, int ms) {
+            try {
+                InputDevice d = InputDevice.getDevice(deviceId);
+                if (d == null) return;
+                Vibrator v = d.getVibrator();
+                if (v != null && v.hasVibrator()) v.vibrate(Math.max(10, Math.min(1000, ms)));
+            } catch (Exception e) { /* gamepadda tebranish yo'q */ }
+        }
+
         @JavascriptInterface
         public void exit() {
             runOnUiThread(new Runnable() {
