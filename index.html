@@ -1045,6 +1045,26 @@ function realMat(c,accent,skin){var std=settings.q===2||settings.q===1&&renderer
      .replace('#include <emissivemap_fragment>','totalEmissiveRadiance+=uAcc*(ac*step(.6,om.b)*1.7)+vec3(.26,.015,.01)*uHit;')
      .replace('#include <encodings_fragment>','vec3 cc=gl_FragColor.rgb*uLt*'+(std?'.86':'1.15')+';cc=(cc*(2.51*cc+.03))/(cc*(2.43*cc+.59)+.14);gl_FragColor.rgb=pow(clamp(cc,0.,1.),vec3(1./2.2));');};
   m.customProgramCacheKey=function(){return 'real'+(std?1:0)+(skin?1:0);};c.mats=c.mats||[];c.mats.push(m);setTex(m,c);return m;}
+/* Skelet: eski videochiplar (WebGL1, masalan Mi Box S dagi Mali-450) skeletli shaderni chiza olmaydi, u yerda nuqtalarni protsessor hisoblaydi.
+   WebGL2 da esa bir marta sinab ko'riladi: model chizilmasa, shu usulga o'tiladi. */
+var GSK={};
+function gpuSkin(kind){if(!renderer.capabilities.isWebGL2)return false;var key=settings.q>0?1:0;if(GSK[key]!==undefined)return GSK[key];GSK[key]=true;var ok=true,rt=null,old=renderer.getRenderTarget(),cc=new THREE.Color(),ca=renderer.getClearAlpha();
+  try{renderer.getClearColor(cc);var g=buildReal(kind,0xffffff),sc=new THREE.Scene(),cam=new THREE.PerspectiveCamera(40,1,.1,20),px=new Uint8Array(48*48*4),n=0,i;sc.add(g);sc.add(new THREE.HemisphereLight(0xffffff,0x888888,1));sc.add(new THREE.DirectionalLight(0xffffff,1));g.userData.guns.forEach(function(q){q.visible=false;});cam.position.set(0,1,-3.4);cam.lookAt(0,1,0);rt=new THREE.WebGLRenderTarget(48,48);
+    renderer.setRenderTarget(rt);renderer.setClearColor(0,0);renderer.clear();renderer.render(sc,cam);renderer.readRenderTargetPixels(rt,0,0,48,48,px);for(i=3;i<px.length;i+=4)if(px[i]>100)n++;ok=n>60;freeReal(g.userData);}catch(e){ok=false;}
+  renderer.setRenderTarget(old);renderer.setClearColor(cc,ca);if(rt)rt.dispose();return GSK[key]=ok;}
+function freeReal(U){if(U.mesh.skeleton)U.mesh.skeleton.dispose();if(U.cg)U.cg.forEach(function(q){q.g.dispose();});U.cg=null;}
+/* har personajning o'z nuqtalari; uv va uchburchaklar umumiy */
+function setGeoReal(U,src){if(!U.cpu){U.mesh.geometry=src;return;}var i,e=null;U.cg=U.cg||[];for(i=0;i<U.cg.length;i++)if(U.cg[i].src===src)e=U.cg[i];
+  if(!e){var g=new THREE.BufferGeometry(),n=src.attributes.position.count,ix=src.index.array,us=new Uint8Array(n),L=[];for(i=0;i<ix.length;i++)us[ix[i]]=1;for(i=0;i<n;i++)if(us[i])L.push(i);
+    g.setAttribute('position',new THREE.BufferAttribute(new Float32Array(n*3),3).setUsage(THREE.DynamicDrawUsage));g.setAttribute('normal',new THREE.BufferAttribute(new Float32Array(n*3),3).setUsage(THREE.DynamicDrawUsage));g.setAttribute('uv',src.attributes.uv);g.setIndex(src.index);g.boundingSphere=src.boundingSphere;e={src:src,g:g,L:new Uint16Array(L)};U.cg.push(e);}
+  U.cur=e;U.mesh.geometry=e.g;}
+function skinCPU(U){var e=U.cur,B=U.bones,M=U.bm,i,j,k,b,o,p,q,v;if(!e)return;
+  for(i=0;i<B.length;i++){b=B[i];b.updateMatrix();mA.copy(b.matrix);if(b.userData.pi>=0)mA.multiplyMatrices(b.userData.w0,mA);b.userData.w.copy(mA);var m=mA.elements,r=b.userData.r;o=i*12;for(j=0;j<3;j++){M[o+j]=m[j];M[o+3+j]=m[4+j];M[o+6+j]=m[8+j];M[o+9+j]=m[12+j]-(m[j]*r[0]+m[4+j]*r[1]+m[8+j]*r[2]);}}
+  var A=e.src.attributes,P=A.position.array,N=A.normal.array,S=A.skinIndex.array,Wg=A.skinWeight.array,X=e.g.attributes.position.array,Y=e.g.attributes.normal.array,L=e.L,n=L.length;
+  for(i=0;i<n;i++){v=L[i];p=v*3;q=v*4;var x=P[p],y=P[p+1],z=P[p+2],a=N[p],c=N[p+1],d=N[p+2],t=0,x0=0,x1=0,x2=0,y0=0,y1=0,y2=0,z0=0,z1=0,z2=0,w0=0,w1=0,w2=0;
+    for(j=0;j<4;j++){k=Wg[q+j];if(!k)continue;o=S[q+j]*12;t+=k;x0+=M[o]*k;x1+=M[o+1]*k;x2+=M[o+2]*k;y0+=M[o+3]*k;y1+=M[o+4]*k;y2+=M[o+5]*k;z0+=M[o+6]*k;z1+=M[o+7]*k;z2+=M[o+8]*k;w0+=M[o+9]*k;w1+=M[o+10]*k;w2+=M[o+11]*k;}
+    t=1/(t||1);X[p]=(x0*x+y0*y+z0*z+w0)*t;X[p+1]=(x1*x+y1*y+z1*z+w1)*t;X[p+2]=(x2*x+y2*y+z2*z+w2)*t;Y[p]=(x0*a+y0*c+z0*d)*t;Y[p+1]=(x1*a+y1*c+z1*d)*t;Y[p+2]=(x2*a+y2*c+z2*d)*t;}
+  e.g.attributes.position.needsUpdate=true;e.g.attributes.normal.needsUpdate=true;}
 /* bo'g'im nomlari: index GB tartibida */
 var qA=new THREE.Quaternion(),qB=new THREE.Quaternion(),qC=new THREE.Quaternion(),vA=new V3(),vB=new V3(),vC=new V3(),mA=new THREE.Matrix4(),mB=new THREE.Matrix4();
 function basisQ(d,p,out){var a=d.clone().normalize(),b=p.clone().addScaledVector(a,-p.dot(a)).normalize(),c=new V3().crossVectors(a,b);mA.makeBasis(a,b,c);return out.setFromRotationMatrix(mA);}
@@ -1056,12 +1076,13 @@ var HGRIP={'.L':new V3(-.006,-.055,.074),'.R':new V3(.006,-.055,.074)};
 var HOLD=[{g:[0,0,0],gd:[.05,-.35,1],gp:[1,0,.05],f:[0,.058,.27],fd:[-.72,.2,.62],fp:[-.25,1,0],at:[-.105,-.115,.27]},
           {g:[0,0,0],gd:[.05,-.35,1],gp:[1,0,.05],f:[0,0,.277],fd:[-.05,-.35,1],fp:[-1,0,.05],at:[-.165,-.03,.25]},
           {g:[0,0,0],gd:[.05,-.35,1],gp:[1,0,.05],f:[0,.030,.29],fd:[-.72,.2,.62],fp:[-.25,1,0],at:[-.105,-.12,.27]}];
-function buildReal(kind,accent){var c=CD[kind],r=c.raw,g=new THREE.Group(),rig=new THREE.Group();rig.rotation.y=Math.PI;var sc=HD/r.top;rig.scale.setScalar(sc);g.add(rig);
+function buildReal(kind,accent){var gpu=gpuSkin(kind),c=CD[kind],r=c.raw,g=new THREE.Group(),rig=new THREE.Group();rig.rotation.y=Math.PI;var sc=HD/r.top;rig.scale.setScalar(sc);g.add(rig);
   var bones=[],N={},i;r.bones.forEach(function(b,k){var o=new THREE.Bone(),p=b[1]>=0?r.bones[b[1]]:null;o.name=b[0];o.position.set(b[2]-(p?p[2]:0),b[3]-(p?p[3]:0),b[4]-(p?p[4]:0));o.userData.p=o.position.clone();bones.push(o);N[b[0]]=o;if(p)bones[b[1]].add(o);});
-  var mat=realMat(c,accent,true),m=new THREE.SkinnedMesh(c.lod[0],mat);m.add(bones[0]);m.castShadow=true;rig.add(m);m.updateMatrixWorld(true);m.bind(new THREE.Skeleton(bones),new THREE.Matrix4());m.bindMode='attached';
+  var mat=realMat(c,accent,gpu),m;if(gpu){m=new THREE.SkinnedMesh(c.lod[0],mat);m.add(bones[0]);rig.add(m);m.updateMatrixWorld(true);m.bind(new THREE.Skeleton(bones),new THREE.Matrix4());m.bindMode='attached';}
+  else{m=new THREE.Mesh(c.lod[1],mat);rig.add(m);bones.forEach(function(b,k){var q=r.bones[k];b.userData.r=[q[2],q[3],q[4]];b.userData.pi=q[1];b.userData.w=new THREE.Matrix4();});bones.forEach(function(b){if(b.userData.pi>=0)b.userData.w0=bones[b.userData.pi].userData.w;});}m.castShadow=true;
   var hold=new THREE.Group();rig.add(hold);var gm=charGunMeshes(hold,sc,accent);
   var L={};['.L','.R'].forEach(function(s){var u=N['larm'+s].userData.p,f=N['hand'+s].userData.p;L[s]={l1:u.length(),l2:f.length(),d1:u.clone().normalize(),d2:f.clone().normalize()};});
-  var U={real:true,rig:rig,N:N,arm:L,hold:hold,guns:gm,mesh:m,c:c,mats:[],mat:mat,det:0,hitOn:false,sh:(r.bones[7][3]),lean:0,dir:0,air:0,idle:Math.random()*9};g.userData=U;shareLight(U);poseReal(U,0,0,0,0,false,0,0,0);return g;}
+  var U={real:true,rig:rig,N:N,arm:L,hold:hold,guns:gm,mesh:m,c:c,mats:[],mat:mat,det:0,hitOn:false,sh:(r.bones[7][3]),lean:0,dir:0,air:0,idle:Math.random()*9};g.userData=U;if(!gpu){U.cpu=true;U.det=1;U.bones=bones;U.bm=new Float32Array(bones.length*12);setGeoReal(U,c.lod[1]);}shareLight(U);poseReal(U,0,0,0,0,false,0,0,0);return g;}
 var pc=new V3(),pu=new V3(),tg=new V3(),qc_=new THREE.Quaternion(),qh=new THREE.Quaternion(),qw=new THREE.Quaternion(),qf=new THREE.Quaternion(),qg=new THREE.Quaternion(),el=new V3(),dv=new V3(),pl=new V3(),tq=new THREE.Quaternion();
 function armIK(U,s,pt,D_,P_,pole){var N=U.N,A=U.arm[s];/* qo'l kafti */
   basisQ(tg.set(D_[0],D_[1],D_[2]).applyQuaternion(qg),vC.set(P_[0],P_[1],P_[2]).applyQuaternion(qg),qh);qh.multiply(qA.copy(HREST[s]).invert());
@@ -1088,14 +1109,14 @@ function poseReal(U,ph,mv,dir,pitch,air,cur,t,recoil){var N=U.N,s=Math.sin(ph),c
   U.hold.position.set(a[0],a[1],a[2]-(recoil||0)).applyQuaternion(qg);U.hold.position.y+=py+.004*br+.008*c*c*mv;U.hold.position.z+=.03+.05*mv;U.hold.quaternion.copy(qg);
   armIK(U,'.R',tg.clone().set(H.g[0],H.g[1],H.g[2]).applyQuaternion(qg).add(U.hold.position),H.gd,H.gp,[-.8,-1,-.25]);
   armIK(U,'.L',tg.clone().set(H.f[0],H.f[1],H.f[2]).applyQuaternion(qg).add(U.hold.position),H.fd,H.fp,[.75,-1,-.1]);
-  for(var k=0;k<3;k++)U.guns[k].visible=k===cur;}
+  for(var k=0;k<3;k++)U.guns[k].visible=k===cur;if(U.cpu&&!U.hold_)skinCPU(U);}
 function shareLight(U){var L=U.mat.userData.uL;U.guns.forEach(function(g){var m=g.children[0].material;if(m.userData&&m.userData.uL)m.userData.uL=L;});}
-function setLodReal(U,d){if(U.det!==d){U.det=d;U.mesh.geometry=U.c.lod[d];if(realGuns())for(var i=0;i<3;i++)if(U.guns[i].children[0].material!==gunMat)U.guns[i].children[0].geometry=CD[GUNK[i]].lod[d];}}
+function setLodReal(U,d){if(U.cpu&&d<1)d=1;if(U.det!==d){U.det=d;setGeoReal(U,U.c.lod[d]);if(U.cpu)skinCPU(U);if(realGuns())for(var i=0;i<3;i++)if(U.guns[i].children[0].material!==gunMat)U.guns[i].children[0].geometry=CD[GUNK[i]].lod[d];}}
 function updateReal(b,dt,near){var u=b.mesh.userData,sp=Math.sqrt(b.v.x*b.v.x+b.v.z*b.v.z),mv=Math.min(1,sp/7),sy=Math.sin(b.yaw),cy=Math.cos(b.yaw),fw=-(b.v.x*sy+b.v.z*cy),rt=b.v.x*cy-b.v.z*sy,d=0,rev=1;
   if(sp>.4){d=Math.atan2(-rt,fw);if(Math.abs(d)>1.75){d=wrap(d+Math.PI);rev=-1;}d=clamp(d,-1.15,1.15);}u.dir+=(d-u.dir)*Math.min(1,dt*10);u.lean+=(mv-u.lean)*Math.min(1,dt*9);b.walk+=dt*sp*1.18*rev;u.rec=Math.max(0,(u.rec||0)-dt*.6);if(b.cd>u.cd0+.01)u.rec=b.cur?.09:.03;u.cd0=b.cd;
   var a=settings.q===0?[0,7,20]:settings.q===1?[5,15,34]:[12,30,60];if(humans.length>2)a=[0,8,20];var dd=Math.sqrt(near)*(1+lodBias),l=dd<a[0]?0:dd<a[1]?1:dd<a[2]?1:2;if(l!==u.det&&Math.abs(dd-(u.lastD||-9))>1){setLodReal(u,l);u.lastD=dd;}
   /* juda uzoqdagilar kadr oralatib yangilanadi */
-  u.sk=(u.sk||0)+1;if(u.sk%4===0)probe(b.p.x,b.p.y,b.p.z,u.mat.userData.uL.value,.25);if(dd>25&&u.sk%2)return;poseReal(u,b.walk,u.lean,u.dir,b.pitch,!b.onGround,b.cur,gameTime,u.rec);}
+  u.sk=(u.sk||0)+1;if(u.sk%4===0)probe(b.p.x,b.p.y,b.p.z,u.mat.userData.uL.value,.25);if(dd>(u.cpu?9:25)&&u.sk%2)return;poseReal(u,b.walk,u.lean,u.dir,b.pitch,!b.onGround,b.cur,gameTime,u.rec);}
 function anyChar(kind,accent){return CD[kind]&&CD[kind].lod?buildReal(kind,accent):buildChar(kind,accent);}
 var botKinds=null;
 function makeBotMesh(color,kind){if(!kind){var bk=botKinds&&botKinds.length?botKinds:CHARS.map(function(q){return q[0];});kind=bk[(Math.random()*bk.length)|0];}return anyChar(kind,color);}
@@ -1167,7 +1188,7 @@ var GV=[[-.045,-.045,-.05],[.02,-.105,-.03],[-.04,-.045,-.04]],GAT=[[-.12,.02,.3
 function armGeo(c,d){c.arm=c.arm||{};if(c.arm[d])return c.arm[d];var g=c.lod[d],ix=g.index.array,si=g.attributes.skinIndex.array,sw=g.attributes.skinWeight.array,ok={},o=[],i,j,v,h;c.raw.bones.forEach(function(b,k){if(/^(uarm|larm|hand)/.test(b[0]))ok[k]=1;});
   function w(v){for(h=0,j=0;j<4;j++)if(ok[si[v*4+j]])h+=sw[v*4+j];return h;}
   for(i=0;i<ix.length;i+=3)if(w(ix[i])>100&&w(ix[i+1])>100&&w(ix[i+2])>100)o.push(ix[i],ix[i+1],ix[i+2]);var n=new THREE.BufferGeometry();for(v in g.attributes)n.setAttribute(v,g.attributes[v]);n.setIndex(o);n.boundingSphere=g.boundingSphere;return c.arm[d]=n;}
-function buildGunReal(cam,accent,kind){var root=new THREE.Group(),d=settings.q?0:1;cam.add(root);var c=CD[kind],g=buildReal(kind,accent),U=g.userData;if(c&&c.lod)U.mesh.geometry=armGeo(c,d);U.mesh.castShadow=false;U.mesh.frustumCulled=false;
+function buildGunReal(cam,accent,kind){var root=new THREE.Group(),d=settings.q?0:1;cam.add(root);var c=CD[kind],g=buildReal(kind,accent),U=g.userData;if(c&&c.lod)setGeoReal(U,armGeo(c,U.cpu?1:d));U.mesh.castShadow=false;U.mesh.frustumCulled=false;
   U.guns.forEach(function(q,i){var o=q.children[0];o.geometry=CD[GUNK[i]].lod[d];o.castShadow=false;o.frustumCulled=false;});root.add(g);U.idle=0;
   var guns=GUNK.map(function(k,i){var a=new THREE.Group();a.position.set(GV[i][0],GV[i][1],GV[i][2]);a.userData.tip=[-.66,-.52,-.64][i];a.userData.tipY=[.084,.112,.083][i];root.add(a);return a;}),cur=-1;
   var flash=halo(root,0xffd070,0.32,1);flash.visible=false;
@@ -1560,8 +1581,9 @@ menus.controls={title:function(){return tr("BOSHQARUV");},sub:function(){return 
     {label:function(){return tr("Standart sozlamalar");},act:function(){settings.ctl[ctlP]=ctlDef();remap=null;saveSettings();toast(tr("{0}-o'yinchi uchun standart sozlamalar tiklandi",ctlP+1));}},
     {label:function(){return '◀  '+tr("Orqaga");},act:function(){closeControls();}}]};
 
+var gpuN=null;function gpuName(){if(gpuN!==null)return gpuN;gpuN='';try{var g=renderer.getContext(),x=g.getExtension('WEBGL_debug_renderer_info');gpuN=String(g.getParameter(x?x.UNMASKED_RENDERER_WEBGL:g.RENDERER)).replace(/[<>&]/g,'').slice(0,60);}catch(e){}return gpuN;}
 function renderMenu(){var m=menus[curMenu],h='<h1>'+m.title()+'</h1>';if(m.sub)h+='<div class="sub">'+m.sub()+'</div>';if(m.extra)h+=m.extra();
-  h+='<div class="items">';m.items.forEach(function(it,i){h+='<div class="item'+(i===sel?' sel':'')+(i===0&&!it.left?' first':'')+'" data-i="'+i+'">'+it.label()+'</div>';});h+='</div>';if(m.help)h+='<div class="help">'+(touchOn?tr("Gamepad ulasangiz, ular bilan ham o'ynasa bo'ladi. 2–4 o'yinchi uchun gamepad kerak"):tr(m.help))+'</div>';menuEl.innerHTML=h;}
+  h+='<div class="items">';m.items.forEach(function(it,i){h+='<div class="item'+(i===sel?' sel':'')+(i===0&&!it.left?' first':'')+'" data-i="'+i+'">'+it.label()+'</div>';});h+='</div>';if(m.help)h+='<div class="help">'+(touchOn?tr("Gamepad ulasangiz, ular bilan ham o'ynasa bo'ladi. 2–4 o'yinchi uchun gamepad kerak"):tr(m.help))+'</div>';if(curMenu==='main')h+='<div style="opacity:.45;font-size:11px;margin-top:6px">2.4 · '+gpuName()+' · '+(renderer.capabilities.isWebGL2?'WebGL2'+(GSK[0]===false||GSK[1]===false?' · CPU':''):'WebGL1 · CPU')+'</div>';menuEl.innerHTML=h;}
 function showMenu(name){menuEl.className=name==='controls'?'compact':name==='main'?'mainm':'';curMenu=name;sel=0;menuEl.style.display='flex';hudEl.style.display='none';renderMenu();menuEl.scrollTop=0;}
 function menuKey(a){if(state==='play')return;if(state==='select'){slotKey(pvSlots[0],a);return;}if(remap){if(a==='back'){remap=null;renderMenu();}return;}var m=menus[curMenu];if(!m)return;var n=m.items.length,it=m.items[sel];
   if(a==='up'){sel=(sel+n-1)%n;snd('menu');}
@@ -1591,14 +1613,14 @@ function selWall(){pvM.forEach(function(m){pvScene.remove(m);m.geometry.dispose(
 (function(){var s=new THREE.Mesh(new THREE.BoxGeometry(40,0.12,0.05),new THREE.MeshBasicMaterial({color:0xff6a00}));s.position.set(0,2.6,-5.78);pvScene.add(s);})();
 var pvSlots=[],selStartT=-1,selT=0;
 function slotColor(i,n){return HCOL[n>1?i:0];}
-function setSlotModel(s){if(!pvM.length){selWall();themeTex(0,function(){});}if(s.model)s.root.remove(s.model);var k=CHARS[s.kind][0],ready=CD[k]&&(CD[k].lod&&CD[k].size===texSize()||CD[k].bad);s.want=k;s.model=ready?anyChar(k,slotColor(s.i,pvSlots.length||settings.humans)):new THREE.Group();s.model.rotation.y=Math.PI;s.root.add(s.model);
+function setSlotModel(s){if(!pvM.length){selWall();themeTex(0,function(){});}if(s.model){s.root.remove(s.model);if(s.model.userData.real)freeReal(s.model.userData);}var k=CHARS[s.kind][0],ready=CD[k]&&(CD[k].lod&&CD[k].size===texSize()||CD[k].bad);s.want=k;s.model=ready?anyChar(k,slotColor(s.i,pvSlots.length||settings.humans)):new THREE.Group();s.model.rotation.y=Math.PI;s.root.add(s.model);
   if(!ready)loadMany(GUNK.concat(k),function(){if(state==='select'&&s.want===k){setSlotModel(s);prefetch();}});}
 /* qo'shni personajlarni oldindan yuklab qo'yish */
 function prefetch(){var s=pvSlots[0];if(!s||settings.q===0)return;[1,CHARS.length-1].forEach(function(d){loadChar(CHARS[(s.kind+d)%CHARS.length][0],function(){});});}
 function layoutSelect(){var n=pvSlots.length,a=W.innerWidth/W.innerHeight,d=n===1?5:n===2?5.4:7.2;pvCam.aspect=a;pvCam.updateProjectionMatrix();
   var vis=2*d*Math.tan(17.5*Math.PI/180)*a;pvSlots.forEach(function(s){s.root.position.x=((s.i+0.5)/n-0.5)*vis;});pvCam.position.set(0,1.3,d);pvCam.lookAt(0,n===1?.62:n===2?.75:.8,0);}
 function enterSelect(){var n=settings.humans,pads=padOrder.slice(),ch=settings.chars||[0,1,2,3];state='select';selStartT=-1;
-  pvSlots.forEach(function(s){pvScene.remove(s.root);});pvSlots=[];
+  pvSlots.forEach(function(s){pvScene.remove(s.root);if(s.model&&s.model.userData.real)freeReal(s.model.userData);});pvSlots=[];
   for(var i=0;i<n;i++){var idx=-1;if(n===1)idx=pads.length?pads[0]:-1;else if(pads.length>=n)idx=pads[i];else if(i>0&&i-1<pads.length)idx=pads[i-1];
     var root=new THREE.Group();pvScene.add(root);
     var ring=new THREE.Mesh(planeGeo,new THREE.MeshBasicMaterial({map:glowTex,color:slotColor(i,n),transparent:true,opacity:0.8,blending:THREE.AdditiveBlending,depthWrite:false}));ring.scale.set(1.9,1,1.9);ring.position.y=0.02;root.add(ring);
@@ -1626,7 +1648,7 @@ function selectPads(order,dt,keyRecent,edge){var used={};pvSlots.forEach(functio
     if(edge(p,0)||edge(p,9))slotKey(s,'ok');if(edge(p,1))slotKey(s,'back');
     s.rep-=dt;if(Math.abs(p.ax0)>0.6){if(s.rep<=0){slotKey(s,p.ax0<0?'left':'right');s.rep=0.3;}}else s.rep=0;});
   if(changed){checkAllReady();renderSelect();}}
-function updateSelect(dt){selT+=dt;pvSlots.forEach(function(s){var u=s.model.userData;s.model.rotation.y=Math.PI+Math.sin(selT*0.8+s.i)*0.6;s.ring.material.opacity=s.ready?1:0.45+Math.sin(selT*4)*0.15;if(!u.aim&&!u.real)return;if(u.real){poseReal(u,0,0,0,-.10+Math.sin(selT*.9+s.i)*.03,false,0,selT,0);u.N.head.rotation.y+=Math.sin(selT*.8+s.i)*.22;return;}
+function updateSelect(dt){selT+=dt;pvSlots.forEach(function(s){var u=s.model.userData;s.model.rotation.y=Math.PI+Math.sin(selT*0.8+s.i)*0.6;s.ring.material.opacity=s.ready?1:0.45+Math.sin(selT*4)*0.15;if(!u.aim&&!u.real)return;if(u.real){u.hold_=1;poseReal(u,0,0,0,-.10+Math.sin(selT*.9+s.i)*.03,false,0,selT,0);u.N.head.rotation.y+=Math.sin(selT*.8+s.i)*.22;u.hold_=0;if(u.cpu)skinCPU(u);return;}
     u.body.position.y=Math.sin(selT*2+s.i)*0.015;u.aim.rotation.x=-0.3+Math.sin(selT*1.3+s.i)*0.05;u.head.rotation.y=Math.sin(selT*0.9+s.i)*0.25;poseLegs(u,0,0,false);});
   if(selStartT>=0){selStartT-=dt;if(selStartT<0){settings.chars=[0,1,2,3].map(function(i){return pvSlots[i]?pvSlots[i].kind:((settings.chars||[0,1,2,3])[i]||0);});saveSettings();startGame(true);}}}
 function showMain(){state='menu';menuEl.className='';showMenu('main');}
@@ -1678,7 +1700,7 @@ D.addEventListener('contextmenu',function(e){if(touchOn)e.preventDefault();});
 function pushGuard(){try{history.pushState({ta:1},'');guard=true;}catch(e){}}
 W.addEventListener('popstate',function(){guard=false;if(state==='play'){pauseGame();pushGuard();}else if(state==='pause'){if(curMenu==='controls'){closeControls();pushGuard();}else resumeGame();}});
 function exitLock(){try{if(D.pointerLockElement&&D.exitPointerLock)D.exitPointerLock();}catch(e){}}
-function clearWorld(){ents.forEach(function(e){var u=e.mesh&&e.mesh.userData;if(u&&u.real&&u.mesh.skeleton.dispose)u.mesh.skeleton.dispose();});for(var ck in CD)if(CD[ck].mats){CD[ck].mats.forEach(function(m){m.dispose();});CD[ck].mats=[];}ents.forEach(function(e){if(e.mesh)scene.remove(e.mesh);if(e.blob)scene.remove(e.blob);});humans.forEach(function(h){scene.remove(h.cam);if(h.el.parentNode)h.el.parentNode.removeChild(h.el);});humans=[];ents=[];
+function clearWorld(){ents.forEach(function(e){var u=e.mesh&&e.mesh.userData;if(u&&u.real)freeReal(u);});humans.forEach(function(h){if(h.gun&&h.gun.real)freeReal(h.gun.U);});for(var ck in CD)if(CD[ck].mats){CD[ck].mats.forEach(function(m){m.dispose();});CD[ck].mats=[];}ents.forEach(function(e){if(e.mesh)scene.remove(e.mesh);if(e.blob)scene.remove(e.blob);});humans.forEach(function(h){scene.remove(h.cam);if(h.el.parentNode)h.el.parentNode.removeChild(h.el);});humans=[];ents=[];
   rockets.forEach(function(r){scene.remove(r.m);});rockets=[];fx.forEach(function(f){scene.remove(f.m);if(f.own)f.own.dispose();});fx=[];feedList=[];}
 function previewMap(){buildMap(settings.map);menuT=0;}
 var loadEl=null;
