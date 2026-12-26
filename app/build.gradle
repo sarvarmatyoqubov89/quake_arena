@@ -2,23 +2,37 @@ plugins {
     id 'com.android.application'
 }
 
+// GitHub Actions har yig'ishda raqamni o'zi oshiradi (Play har safar kattaroq versionCode talab qiladi)
+def runNo = (System.getenv('GITHUB_RUN_NUMBER') ?: '0').toInteger()
+def keyFile = System.getenv('KEYSTORE_FILE')
+
 android {
-    namespace 'uz.temirarena.game'
-    compileSdk 34
+    namespace 'uz.ironarena.game'
+    compileSdk 36
 
     defaultConfig {
-        applicationId 'uz.temirarena.game'
+        applicationId 'uz.ironarena.game'
         minSdk 21
-        targetSdk 34
-        versionCode 2
-        versionName '1.1'
+        targetSdk 36
+        versionCode 100 + runNo
+        versionName "2.3.${runNo}"
+    }
+
+    signingConfigs {
+        upload {
+            if (keyFile) {
+                storeFile file(keyFile)
+                storePassword System.getenv('KEYSTORE_PASSWORD')
+                keyAlias 'upload'
+                keyPassword System.getenv('KEYSTORE_PASSWORD')
+            }
+        }
     }
 
     buildTypes {
         release {
             minifyEnabled false
-            // Uyda o'rnatish uchun debug kalit bilan imzolanadi (Play Market uchun emas)
-            signingConfig signingConfigs.debug
+            if (keyFile) signingConfig signingConfigs.upload
         }
     }
 

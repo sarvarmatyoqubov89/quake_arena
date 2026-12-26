@@ -1,4 +1,4 @@
-package uz.temirarena.game;
+package uz.ironarena.game;
 
 import android.app.Activity;
 import android.graphics.Color;
@@ -24,7 +24,15 @@ public class MainActivity extends Activity {
         super.onCreate(state);
         requestWindowFeature(Window.FEATURE_NO_TITLE);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN | WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        if (android.os.Build.VERSION.SDK_INT >= 28) {
+            // Kesik (kamera) atrofini ham egallash; tugmalar HTML'da xavfsiz chegaradan ichkarida
+            WindowManager.LayoutParams lp = getWindow().getAttributes();
+            lp.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
+            getWindow().setAttributes(lp);
+        }
         web = new WebView(this);
+        web.setVerticalScrollBarEnabled(false);
+        web.setOverScrollMode(View.OVER_SCROLL_NEVER);
         web.setBackgroundColor(Color.BLACK);
         WebSettings s = web.getSettings();
         s.setJavaScriptEnabled(true);
@@ -32,7 +40,19 @@ public class MainActivity extends Activity {
         s.setMediaPlaybackRequiresUserGesture(false);
         s.setAllowFileAccess(true);
         web.setWebChromeClient(new WebChromeClient());
-        web.setWebViewClient(new WebViewClient());
+        web.setWebViewClient(new WebViewClient() {
+            // Xotira yetmay sahifa jarayoni o'chsa, ilova yopilmaydi - o'yin qaytadan ochiladi (Android 8+)
+            @Override
+            public boolean onRenderProcessGone(WebView v, android.webkit.RenderProcessGoneDetail d) {
+                if (v == web) {
+                    ((android.view.ViewGroup) v.getParent()).removeView(v);
+                    v.destroy();
+                    web = null;
+                    recreate();
+                }
+                return true;
+            }
+        });
         web.addJavascriptInterface(new Bridge(), "Android");
         web.setFocusable(true);
         web.setFocusableInTouchMode(true);

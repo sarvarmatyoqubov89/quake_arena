@@ -1,0 +1,11 @@
+build/
+.gradle/
+local.properties
+*.jks
+*.p12
+*.keystore
+KEYSTORE_*
+
+# sync-web.sh yaratadi (asl nusxasi: index.html va ch/)
+app/src/main/assets/index.html
+app/src/main/assets/ch/
